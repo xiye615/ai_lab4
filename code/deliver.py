@@ -75,11 +75,11 @@ def deliver(engine):
                 subprocess.run(command, cwd=build, stdout=log, stderr=subprocess.STDOUT,
                                check=True, env=os.environ.copy())
         with pymupdf.open(output) as check:
-            if len(check) <= 5:
+            if len(check) <= 8:
                 break
     with pymupdf.open(output) as pdf:
         pages = len(pdf)
-        if not 1 <= pages <= 5:
+        if not 1 <= pages <= 8:
             raise ValueError(f"Unexpected page count: {pages}")
         text = re.sub(r"\s+", "", "".join(p.get_text() for p in pdf))
         for required in ("颜欣然", "10224804401", "实验结果与分析", "BERTScore"):

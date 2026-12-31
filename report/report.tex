@@ -163,9 +163,9 @@
 \subsection{数据处理}
 保留原始训练、验证和测试划分（29,000、1,014、1,000 对），训练集中的 3 条重复句对保留。仅用训练集德英文本训练大小为 4,000 的联合 BPE 词表。有效目标含 EOS，批内补齐位置不计入损失。验证集和测试集均使用全部 1,014、1,000 对句子。
 \subsection{模型实现}
-R0 使用单层 GRU，隐藏宽度 536。T0 为手写两层编码器、两层解码器，使用正弦位置编码、4 头注意力、宽度 512 的前馈层、残差和 Post-LN。两者均绑定宽度 256 的输入嵌入和输出权重。 另实现带加性注意力的 GRU 变体 R1。
+R0 使用单层 GRU，隐藏宽度 536。T0 为手写两层编码器、两层解码器，使用正弦位置编码、4 头注意力、宽度 512 的前馈层、残差和 Post-LN。两者均绑定宽度 256 的输入嵌入和输出权重。 另实现带加性注意力的 GRU 变体 R1。 另实现使用 Pre-LN 的 Transformer 变体 T1\cite{xiong}。
 固定种子 42，批量 64，使用 AdamW、权重衰减 0.01，梯度范数裁剪至 1，最多 30 轮；每轮在完整验证集贪心生成，按 BLEU-4 选出最佳检查点，连续五轮无改善即提前停止。调参比较
-A（学习率 0.001，dropout 0.1）、B（0.0005，0.1）、C（0.001，0.2）、D（0.0005，0.2）四组组合；只有完整结束的配置参与选模，不根据测试集改动选择。R1 沿用父模型入选配置和种子 42。下列片段节选自训练循环，只对有效位置做词表投影：
+A（学习率 0.001，dropout 0.1）、B（0.0005，0.1）、C（0.001，0.2）、D（0.0005，0.2）四组组合；只有完整结束的配置参与选模，不根据测试集改动选择。R1、T1 沿用父模型入选配置和种子 42。下列片段节选自训练循环，只对有效位置做词表投影：
 \begin{lstlisting}[language=Python]
 values, _, _ = model.decode(target[:, :-1], model.encode(src))
 keep = labels.ne(PAD)
@@ -186,6 +186,7 @@ BLEU 使用全语料、区分大小写的 13a 分词和指数平滑，分值范�
 R0 & 3.719 & 56.83 & 40.87 & 23.50 & 0.5313 & 0.7693\\
 T0 & 3.664 & 67.83 & 55.44 & 37.90 & 0.6707 & 0.8475\\
 R1 & 4.131 & 66.66 & 53.24 & 35.30 & 0.6427 & 0.8267\\
+T1 & 3.665 & 69.39 & 56.73 & 38.90 & 0.6757 & 0.8529\\
 \bottomrule\end{tabular}\end{table}
 
 \begin{table}[H]\centering
@@ -226,6 +227,8 @@ R1 使用加性注意力后，参数量由 3.719M 增至 4.131M（+11.1\%），�
 
 \begin{figure}[H]\centering\includegraphics[width=0.8\textwidth]{attention.pdf}\caption{R1 在长句组首个测试样本上的加性注意力；横轴为德语源子词，纵轴为生成子词}\end{figure}
 
+T1 改用 Pre-LN 后，参数仅比 T0 多 1024 个（+0.03\%），验证 BLEU-4 为 39.77，测试 BLEU-4 相对 T0 变化 +1.00，ROUGE-L 与 BERTScore 的变化为 +0.0050 和 +0.0054。两者的参数量几乎相同，因此这一比较更接近对归一化位置本身的受控检查。
+
 \section{讨论}
 
 T0 相对 R0 改善最大的样本（测试行 286，逐句 ROUGE-L 差 +0.625）。德文：Fans jubeln während die Band ein Lied spielt；参考：Fans cheer as the band plays a song；R0：City of people playing hockey and a man；T0：Fans cheering while the band plays a song。
@@ -243,6 +246,7 @@ T0 相对 R0 退步最大的样本（测试行 168，逐句 ROUGE-L 差 -0.316�
 \begin{thebibliography}{9}
 \bibitem{bahdanau} Bahdanau D, Cho K, Bengio Y. Neural Machine Translation by Jointly Learning to Align and Translate. ICLR, 2015.
 \bibitem{vaswani} Vaswani A, Shazeer N, Parmar N, et al. Attention Is All You Need. NeurIPS, 2017.
+\bibitem{xiong} Xiong R, Yang Y, He D, et al. On Layer Normalization in the Transformer Architecture. ICML, 2020.
 \bibitem{bert} Zhang T, Kishore V, Wu F, et al. BERTScore: Evaluating Text Generation with BERT. ICLR, 2020.
 \end{thebibliography}
 \end{document}

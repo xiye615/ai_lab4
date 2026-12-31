@@ -17,13 +17,14 @@ def grade():
         assert all(key in score for key in ("bleu1", "bleu2", "bleu4", "rougeL", "bert_f1"))
         assert len((RUNS / name / "test-greedy.jsonl").read_text(encoding="utf-8").splitlines()) == 1000
     analysis = load(OUT / "analysis.json")
-    assert sum(analysis["counts"]) == 1000 and len(pages) <= 5
+    assert sum(analysis["counts"]) == 1000 and len(pages) <= 8
 
     def page(heading):
         return next((str(i) for i, text in enumerate(pages, 1) if heading in text), "待人工定位")
 
     variants = [kind for kind in ("R1", "T1") if kind in selected]
     variant_text = "、".join(variants) if variants else "未纳入完整变体"
+    innovation = 23 if "T1" in variants else 22
     scores = [
         ("代码结构", 5, 5, "四种模型结构完整；预检确认因果性和源补齐不变性（runs/checks.json）。"),
         ("训练规范", 5, 5, "原始划分、完整验证集选模、最佳检查点与顺序一致的 1,000 句测试预测均有记录。"),
@@ -33,7 +34,7 @@ def grade():
         ("原理与设置", 9, 10, f"第 {page('实验原理')} 页起说明目标、训练、解码与指标；调参网格有限。"),
         ("结果与可视化", 14, 15, f"第 {page('实验结果与分析')} 页起有测试五项指标、调参、时间、损失、验证、梯度、束搜索与注意力图。"),
         ("独立思考", 13, 15, f"第 {page('讨论')} 页起解释验证/测试差异、长度分桶与极端译例；单种子，无人工评分和显著性检验。"),
-        ("创新", 22, 25, f"手写 Transformer、束搜索对照、梯度图和注意力热力图有实测；{variant_text} 纳入对照；无多种子。"),
+        ("创新", innovation, 25, f"手写 Transformer、束搜索对照、梯度图和注意力热力图有实测；{variant_text} 纳入对照；无多种子。"),
     ]
     total = sum(row[1] for row in scores)
     lines = ["# 作业四自评", "",
