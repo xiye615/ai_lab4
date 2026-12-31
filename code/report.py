@@ -39,6 +39,8 @@ def generate(compact=False):
                      ("实验一：模型训练与评估", "作业四：Seq2Seq"),
                      ("张三", "颜欣然"), ("2026000000", "10224804401")]:
         prefix = prefix.replace(old, new)
+    prefix += ("\n\\begin{center}\\small 代码仓库："
+               "\\url{https://github.com/xiye615/ai_lab4}\\end{center}\n")
 
     purpose = r"""\section{实验目的}
 在 Multi30k 德译英任务上，比较循环状态与自注意力在相近参数预算下的收敛、训练成本和翻译质量。本报告完成三件事：
