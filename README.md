@@ -2,6 +2,8 @@
 
 在 Multi30k 原始德英划分上训练四个模型：无注意力 GRU（R0）、手写 Post-LN Transformer（T0）、加性注意力 GRU（R1）和 Pre-LN Transformer（T1）。最终报告采用验证集选出的学习率 0.001、dropout 0.2 配置；报告中统一评估 R0、T0、R1 与 T1。原始数据、模型权重、缓存和逐句预测只在本地保留，不进入提交包。
 
+代码仓库：<https://github.com/xiye615/ai_lab4>。课程 ZIP 只包含 `report.pdf`、`README.md`、`requirements.txt` 和 `code/`，自评与图表源文件不在压缩包内。
+
 ## 最终结果
 
 R0、T0、R1、T1 的参数量分别为 3.719M、3.664M、4.131M、3.665M。种子 42 的完整测试集贪心结果：

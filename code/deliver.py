@@ -94,11 +94,8 @@ def deliver(engine):
     if any(float(size) >= 5 for size in re.findall(r"Overfull \\[hv]box \(([\d.]+)pt", latex_log)):
         raise ValueError("Inspect report.log for material overflow before packaging")
     (ROOT / "report.pdf").write_bytes(output.read_bytes())
-    files = [ROOT / name for name in ("report.pdf", "requirements.txt", "README.md", "自评.md")
-             if (ROOT / name).exists()]
+    files = [ROOT / name for name in ("report.pdf", "requirements.txt", "README.md")]
     files.extend(sorted((ROOT / "code").glob("*.py")))
-    files.extend(source / name for name in ("template.tex", "report.tex", "training.pdf", "attention.pdf")
-                 if (source / name).exists())
     archive = ROOT / "10224804401_颜欣然_Seq2Seq.zip"
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
         for path in files:
