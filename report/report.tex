@@ -1,0 +1,248 @@
+
+\documentclass[UTF8,a4paper,12pt,fontset=fandol]{ctexart}
+
+% ==========================================
+% 1. 基础宏包
+% ==========================================
+\usepackage{fontspec}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+
+% ==========================================
+% 2. 页面设置
+% ==========================================
+\geometry{
+    a4paper,
+    left=1.2cm,
+    right=1cm,
+    top=2.5cm,
+    bottom=2.4cm
+}
+
+% 正文中文：Fandol 宋体（跨平台）
+% 正文英文：Times 风格字体
+\setmainfont{TeX Gyre Termes}
+
+% 正文字号：小四（12pt）
+\AtBeginDocument{\zihao{-4}}
+
+% 1.5 倍行距
+\setstretch{1.2}
+
+% 段落设置
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+
+% ==========================================
+% 3. 标题格式
+% ==========================================
+\ctexset{
+    section = {
+        format = \heiti\zihao{4},
+        beforeskip = 1.5ex,
+        afterskip = 1ex
+    },
+    subsection = {
+        format = \heiti\zihao{-4},
+        beforeskip = 1ex,
+        afterskip = 0.5ex
+    },
+    subsubsection = {
+        format = \heiti\zihao{-4},
+        beforeskip = 0.8ex,
+        afterskip = 0.4ex
+    }
+}
+
+% ==========================================
+% 4. 图表设置
+% ==========================================
+\captionsetup{
+    font=small,
+    labelfont=bf,
+    labelsep=quad
+}
+
+% ==========================================
+% 5. 代码设置
+% ==========================================
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    frame=single,
+    breaklines=true,
+    tabsize=4,
+    showstringspaces=false,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{teal},
+    xleftmargin=1em
+}
+
+% ==========================================
+% 6. 页眉页脚
+% ==========================================
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{实验报告}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ==========================================
+% 7. 超链接
+% ==========================================
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+
+% ==========================================
+% 正文开始
+% ==========================================
+\begin{document}
+
+% ==========================================
+% 报告标题与基本信息
+% ==========================================
+\begin{center}
+    {\heiti\zihao{2} 相近参数量下的德英翻译：调参与最终评估}
+
+    \vspace{0.5cm}
+
+    \begin{tabular}{rlrl}
+        课程名称： & 当代人工智能 &
+        实验名称： & 作业四：Seq2Seq \\
+        学生姓名： & 颜欣然 &
+        学生学号： & 10224804401 \\
+    \end{tabular}
+\end{center}
+
+\vspace{0.3cm}
+
+% ==========================================
+
+
+\section{实验目的}
+在 Multi30k 德译英任务上，比较循环状态与自注意力在相近参数预算下的收敛、训练成本和翻译质量。本报告完成三件事：
+\begin{enumerate}
+\item 用完整验证集在已完成的调参配置中为两种模型各选择一个最终配置；
+\item 在完整测试集上统一报告最终模型的五项指标，并结合训练曲线和译例解释差异；
+\item 检查同一组权重下束搜索的质量收益及解码成本。
+\end{enumerate}
+
+\section{实验环境}
+\begin{itemize}
+\item 操作系统：Windows 11，处理器：Intel Core Ultra 7 155H。
+\item Python 3.10.11、PyTorch 1.13.1+cpu，单模型使用 4 个计算线程，FP32。
+\item SentencePiece 0.2.1、SacreBLEU 2.5.1、rouge-score 0.1.2、bert-score 0.3.13。
+\end{itemize}
+
+\section{实验原理}
+\subsection{问题定义}
+设 $x$ 为德语图像描述，$y$ 为英文参考句。训练自回归条件模型，逐步生成目标子词直至 EOS：
+\begin{equation}p_\theta(y\mid x)=\prod_{t=1}^{|y|}p_\theta(y_t\mid y_{<t},x).\end{equation}
+普通 GRU 将源序列的最后一个有效隐状态传给解码器；带注意力的 GRU 以当前解码状态查询全部有效源状态，再加权得到上下文\cite{bahdanau}。Transformer 以位置编码保留顺序，以多头自注意力建立词间依赖，以交叉注意力读取编码结果\cite{vaswani}。
+\subsection{优化目标}
+设 $m_{it}=1$ 表示该目标位置有效。训练时提供真实前缀，用下式对有效子词求平均：
+\begin{equation}\mathcal L=-\frac{\sum_{i,t}m_{it}\log p_\theta(y_{it}\mid y_{i,<t},x_i)}{\sum_{i,t}m_{it}}.\end{equation}
+验证损失也使用真实前缀；验证 BLEU 来自逐步生成，反映前序预测错误对后续译文的影响。
+
+\section{实验方法}
+\subsection{数据处理}
+保留原始训练、验证和测试划分（29,000、1,014、1,000 对），训练集中的 3 条重复句对保留。仅用训练集德英文本训练大小为 4,000 的联合 BPE 词表。有效目标含 EOS，批内补齐位置不计入损失。验证集和测试集均使用全部 1,014、1,000 对句子。
+\subsection{模型实现}
+R0 使用单层 GRU，隐藏宽度 536。T0 为手写两层编码器、两层解码器，使用正弦位置编码、4 头注意力、宽度 512 的前馈层、残差和 Post-LN。两者均绑定宽度 256 的输入嵌入和输出权重。 另实现带加性注意力的 GRU 变体 R1。
+固定种子 42，批量 64，使用 AdamW、权重衰减 0.01，梯度范数裁剪至 1，最多 30 轮；每轮在完整验证集贪心生成，按 BLEU-4 选出最佳检查点，连续五轮无改善即提前停止。调参比较
+A（学习率 0.001，dropout 0.1）、B（0.0005，0.1）、C（0.001，0.2）、D（0.0005，0.2）四组组合；只有完整结束的配置参与选模，不根据测试集改动选择。R1 沿用父模型入选配置和种子 42。下列片段节选自训练循环，只对有效位置做词表投影：
+\begin{lstlisting}[language=Python]
+values, _, _ = model.decode(target[:, :-1], model.encode(src))
+keep = labels.ne(PAD)
+logits = model.project(values[keep])
+loss = F.cross_entropy(logits, labels[keep])
+\end{lstlisting}
+
+\section{实验结果与分析}
+\subsection{定量结果}
+BLEU 使用全语料、区分大小写的 13a 分词和指数平滑，分值范围为 0--100；ROUGE-L 为逐句 F1 的宏平均；BERTScore 使用 microsoft/deberta-large-mnli 的默认评分参数，报告逐句 F1 的均值\cite{bert}。主表统一使用贪心解码。
+
+\begin{table}[H]\centering
+\caption{最终配置在完整 1,000 句测试集上的贪心翻译结果}
+\begin{tabular}{lcccccc}
+\toprule
+模型 & 参数/M & BLEU-1 & BLEU-2 & BLEU-4 & ROUGE-L & BERTScore\\
+\midrule
+R0 & 3.719 & 56.83 & 40.87 & 23.50 & 0.5313 & 0.7693\\
+T0 & 3.664 & 67.83 & 55.44 & 37.90 & 0.6707 & 0.8475\\
+R1 & 4.131 & 66.66 & 53.24 & 35.30 & 0.6427 & 0.8267\\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[H]\centering
+\caption{完整验证集上的调参结果（BLEU-4）}
+\begin{tabular}{lccccc}
+\toprule
+模型 & A & B & C & D & 入选\\
+\midrule
+R0 & 22.16 & 21.77 & 22.74 & 22.46 & C\\
+T0 & 39.18 & 38.70 & 39.28 & -- & C\\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[H]\centering
+\caption{最终配置的训练与验证效率（种子 42，CPU 墙钟时间）}
+\begin{tabular}{lcccccc}
+\toprule
+模型 & 总轮 & 最佳轮 & 验证 BLEU-4 & 训练秒/轮 & 至最佳轮/分钟 & 总用时/分钟\\
+\midrule
+R0 & 15 & 10 & 22.74 & 183.1 & 31.4 & 46.8\\
+T0 & 26 & 21 & 39.28 & 175.6 & 71.6 & 88.4\\
+\bottomrule\end{tabular}\end{table}
+
+A、B、C、D 依次对应（学习率，dropout）为（0.001，0.1）、（0.0005，0.1）、（0.001，0.2）、（0.0005，0.2）。-- 表示截止冻结时尚未完成，不参与选择；R0 的 D 组完整结束且低于 C。两模型均按完整验证集 BLEU-4 入选 C。
+
+\subsection{可视化分析}
+
+\begin{figure}[H]\centering\includegraphics[width=0.8\textwidth]{training.pdf}\caption{最终配置的损失、验证质量、墙钟时间与裁剪前梯度范数；时间为累计值}\end{figure}
+
+R0 在第 10 轮取得最佳验证 BLEU-4 22.74，T0 在第 21 轮取得 39.28。两模型参数量分别为 3.719M 和 3.664M，相差 1.48\%。T0 的最终测试 BLEU-4 为 37.90，比 R0 高 14.40；ROUGE-L 与 BERTScore 也分别高 0.1393 和 0.0781。T0 第 1 轮验证 BLEU-4 已达 22.90，高于 R0 全程最佳的 22.74，达到验证 BLEU-4 门槛 20 只需 3.7 分钟（R0 第 6 轮，19.0 分钟）。T0 继续训练到第 26 轮，累计 88.4 分钟；R0 在第 15 轮早停，累计 46.8 分钟。本机 CPU 上单轮训练记录的均值接近（T0 175.6 秒，R0 183.1 秒），T0 总用时更长主要因为它训练了更多轮。计时受共享 CPU 负载影响，不宜解释为纯净的架构基准。
+
+按源子词长度分为短、中、长三组（各 395、346、259 句），R0 的测试 ROUGE-L 依次为 0.615、0.524、0.413，T0 为 0.731、0.666、0.585；T0 相对 R0 的差值依次为 +0.116、+0.142、+0.172。优势随长度增大，但该分桶是观察性证据，不是单因素因果实验。
+
+R0 的贪心、束宽 4（长度惩罚 0 或 0.6）验证 BLEU-4 依次为 22.74、23.85、24.03，选用束宽 4、长度惩罚 0.6。在完整测试集上，BLEU-4 为 25.27，相对贪心变化 +1.77；每句解码耗时由 2.7 毫秒变为 9.8 毫秒；输出/参考词数比由 0.988 变为 0.951。
+
+T0 的贪心、束宽 4（长度惩罚 0 或 0.6）验证 BLEU-4 依次为 39.28、39.78、40.13，选用束宽 4、长度惩罚 0.6。在完整测试集上，BLEU-4 为 38.71，相对贪心变化 +0.81；每句解码耗时由 15.4 毫秒变为 66.6 毫秒；输出/参考词数比由 0.938 变为 0.918。
+
+R1 使用加性注意力后，参数量由 3.719M 增至 4.131M（+11.1\%），验证 BLEU-4 为 35.92，测试 BLEU-4 相对 R0 变化 +11.80；ROUGE-L 与 BERTScore 的变化分别为 +0.1114 和 +0.0574。由于 R1 的可训练参数更多，这一差值不能全部归因于注意力机制。
+
+\begin{figure}[H]\centering\includegraphics[width=0.8\textwidth]{attention.pdf}\caption{R1 在长句组首个测试样本上的加性注意力；横轴为德语源子词，纵轴为生成子词}\end{figure}
+
+\section{讨论}
+
+T0 相对 R0 改善最大的样本（测试行 286，逐句 ROUGE-L 差 +0.625）。德文：Fans jubeln während die Band ein Lied spielt；参考：Fans cheer as the band plays a song；R0：City of people playing hockey and a man；T0：Fans cheering while the band plays a song。
+
+R0 把乐队演奏误生成曲棍球和人群，丢失了源句主要事件；T0 保留了欢呼、乐队和歌曲三层信息。这与固定向量需压缩整句、而交叉注意力可逐步读取源表示的差别一致，但单个极端样本不能证明总体机制。
+
+T0 相对 R0 退步最大的样本（测试行 168，逐句 ROUGE-L 差 -0.316）。德文：Eine Familie spielt am Strand mit ihrem Hund；参考：A family is playing on the beach with their dog；R0：A family playing on the beach with her dog；T0：A family playing with her dog on a beach。
+
+两模型都译出了家庭、海滩和狗；T0 主要把 with her dog 放到句尾，语义没有明显退化，却因词序不同得到更低的 ROUGE-L。该例说明单参考词面指标会惩罚合理改写，不能把这一差值直接当作翻译错误。
+
+束搜索以数倍于贪心的每句耗时换取 BLEU-4 提升，并倾向于生成更短的译文；是否采用取决于延迟预算。本文只有种子 42 的单次结果，未报告多种子方差；调参网格仅覆盖有限组合，验证集（1,014 句）选模的小幅差异可能包含噪声。测试集只有一条英文参考句，BLEU、ROUGE-L 与 BERTScore 衡量的侧重点不同，结论限于本数据划分、参数量级和 CPU 实现。
+
+\section{实验总结}在完成的调参配置中，两模型均按验证集选用学习率 0.001、dropout 0.2 的 C 配置。统一贪心评估下，T0 以略少 1.48\% 的参数取得 37.90 的测试 BLEU-4，比 R0 高 14.40；R0 训练总用时更短。调参对 R0 的测试 BLEU-4 有改善，但 T0 的验证小幅提升只体现在部分测试指标，因此不能写成稳定的普遍收益。此外，完整训练的变体结果见定量结果与讨论。
+
+\begin{thebibliography}{9}
+\bibitem{bahdanau} Bahdanau D, Cho K, Bengio Y. Neural Machine Translation by Jointly Learning to Align and Translate. ICLR, 2015.
+\bibitem{vaswani} Vaswani A, Shazeer N, Parmar N, et al. Attention Is All You Need. NeurIPS, 2017.
+\bibitem{bert} Zhang T, Kishore V, Wu F, et al. BERTScore: Evaluating Text Generation with BERT. ICLR, 2020.
+\end{thebibliography}
+\end{document}

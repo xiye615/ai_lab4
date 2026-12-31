@@ -1,0 +1,9 @@
+.venv/
+data/
+runs/
+__pycache__/
+*.pt
+*.bin
+*.safetensors
+*.zip
+report/analysis.json

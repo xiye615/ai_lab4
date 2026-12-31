@@ -1,0 +1,38 @@
+\section{实验目的}
+在 Multi30k 德译英任务上，比较循环状态与自注意力在相近参数预算下的收敛、时间和翻译质量。通过受控消融检验三个问题：
+\begin{enumerate}
+\item 解码器直接读取源端隐状态，能否减少长句信息遗漏？
+\item 改变层归一化位置后，验证表现如何变化？
+\item 同一模型使用束搜索后，质量收益能否抵偿解码开销？
+\end{enumerate}
+\section{实验环境}
+\begin{itemize}
+\item 操作系统：Windows 11，处理器：Intel Core Ultra 7 155H。
+\item Python 3.10.11、PyTorch 1.13.1+cpu，单模型使用 4 个计算线程，FP32。
+\item SentencePiece 0.2.1、SacreBLEU 2.5.1、rouge-score 0.1.2、bert-score 0.3.13。
+\end{itemize}
+\section{实验原理}
+\subsection{问题定义}
+设 $x$ 为德语图像描述，$y$ 为英文参考句。训练自回归条件模型，逐步生成目标子词直至 EOS：
+\begin{equation}p_\theta(y\mid x)=\prod_{t=1}^{|y|}p_\theta(y_t\mid y_{<t},x).\end{equation}
+普通 GRU 将源序列的最后一个有效隐状态传给解码器。带注意力的 GRU 以当前解码状态查询全部有效源状态，对其加权求和，再把上下文与解码状态拼接用于预测\cite{bahdanau}。Transformer 以位置编码保留顺序，以多头自注意力建立词间依赖，以交叉注意力读取编码结果\cite{vaswani}。
+\subsection{优化目标}
+设 $m_{it}=1$ 表示该目标位置有效。训练时提供真实前缀，用下式对有效子词求平均：
+\begin{equation}\mathcal L=-\frac{\sum_{i,t}m_{it}\log p_\theta(y_{it}\mid y_{i,<t},x_i)}{\sum_{i,t}m_{it}}.\end{equation}
+验证损失也使用真实前缀；验证 BLEU 来自逐步生成，反映前序预测错误对后续译文的影响。
+\section{实验方法}
+\subsection{数据处理}
+沿用原始 train、val、test 三个划分，分别为 29,000、1,014、1,000 对句子，三者均无空句对。训练集中有 3 条重复句对，保留原始记录。按训练集原序交替输入德英句子训练 4,000 项联合 BPE 词表。保留大小写，批内动态补齐，用 BOS 启动解码，EOS 进入损失计算。依据训练集源子词长度三分位数，将测试句划为 $\leq13$、14--18、$\geq19$ 三组。
+\subsection{模型实现}
+两模型嵌入宽度均为 256，源、目标与输出权重绑定。R0 为单层 GRU，隐藏宽度 536；T0 为两层编码器、两层解码器，4 头、FFN 宽度 512，使用正弦位置编码、残差和 Post-LN。R1 增加加性注意力；代码另实现 Pre-LN 的 T1\cite{xiong}，T1 未在最终冻结点前完成，因此不纳入定量结论。四种模型通过右侧补齐及前缀因果性检查。两个基线在 32 句训练预检中均逐句复现了全部目标句。
+
+每批 64 句，AdamW，权重衰减 0.01，梯度范数裁剪阈值 1。每轮在完整验证集计算贪心 BLEU-4，保留最高轮，并列取较早轮。最多 30 轮，连续 5 轮无改善时停止。基线以相同批次顺序完成三组调参（学习率 0.001、0.0005 与 dropout 0.1、0.2 的组合），按验证集选优；R0 的第 4 组已完整结束且低于 C，T0 的第 4 组未完成，均不改变选择。本报告为种子 42 单次结果，不运行多种子复跑；R1 沿用 R0 入选配置。下列片段节选自训练循环，只对有效位置做词表投影：
+\begin{lstlisting}[language=Python]
+values, _, _ = model.decode(target[:, :-1], model.encode(src))
+keep = labels.ne(PAD)
+logits = model.project(values[keep])
+loss = F.cross_entropy(logits, labels[keep])
+\end{lstlisting}
+\section{实验结果与分析}
+\subsection{定量结果}
+BLEU 使用全语料、区分大小写的 13a 分词和指数平滑，分值范围为 0--100。ROUGE-L 为逐句 F1 的宏平均。BERTScore 使用 microsoft/deberta-large-mnli 默认评分设置，报告逐句 F1 的平均值\cite{bert}。所有模型使用同一完整测试集。
